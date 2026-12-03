@@ -3566,6 +3566,24 @@ private:
 		return hasValue == PT_TRI_YES ? PT_TRI_NO : (hasValue == PT_TRI_NO ? PT_TRI_YES : PT_TRI_MAYBE);
 	}
 
+	/* (twin replacesShapeOffset()) whether writing the offset replaces the
+	 * value an array shape already holds at one constant key; false =
+	 * pending exception */
+	[[nodiscard]] bool replacesShapeOffset(zval *container, zval *offsetType, bool &out)
+	{
+		out = false;
+		zend_long isConstantArray = ahTypeOpTri(container, PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
+		AH_OKB(isConstantArray >= 0);
+		if (isConstantArray != PT_TRI_YES) return true;
+		AH_VALB(arrayKey, ahTypeOp(offsetType, PT_OP_TO_ARRAY_KEY, 0, NULL));
+		AH_VALB(values, ahTypeOp(arrayKey.raw(), PT_OP_GET_CONSTANT_SCALAR_VALUES, 0, NULL));
+		if (zend_hash_num_elements(Z_ARRVAL_P(values.raw())) != 1) return true;
+		zend_long has = ahTypeOpTri(container, PT_OP_HAS_OFFSET_VALUE_TYPE, 1, offsetType);
+		AH_OKB(has >= 0);
+		out = has == PT_TRI_YES;
+		return true;
+	}
+
 	/* (twin narrowToOffsetAccessible()) narrows $container in place; false =
 	 * pending exception */
 	[[nodiscard]] bool narrowToOffsetAccessible(zv::Val &container, zval *offsetType)
@@ -3668,7 +3686,13 @@ private:
 			zv::Val writeBase = ahNull();
 			bool sameOffset = false;
 			if (Z_TYPE_P(offsetType) != IS_NULL) {
-				AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				bool replaces = false;
+				if (i == 0) {
+					AH_OKB(replacesShapeOffset(offsetValueType.raw(), offsetType, replaces));
+				}
+				if (!replaces) {
+					AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				}
 			}
 			if (sameOffset) {
 				AH_VALB(writeBaseExpr, pt_type_new(PT_CLASS_OFFSET_WRITE_BASE_EXPR, 1, writtenDimFetch));

@@ -3018,7 +3018,11 @@ final class AssignHandler implements ExprHandler
 			// into it instead of into the current container drops the value the
 			// offset held after the previous write to it
 			$writeBase = null;
-			if ($offsetType !== null && $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)) {
+			if (
+				$offsetType !== null
+				&& !($i === 0 && $this->replacesShapeOffset($offsetValueType, $offsetType))
+				&& $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)
+			) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
 					$writeBase = $this->narrowToOffsetAccessible($writeBaseScope->getStateType($writeBaseExpr), $offsetType);
@@ -3108,6 +3112,20 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return [$valueToWrite, array_merge($additionalExpressions, $writeBases)];
+	}
+
+	/**
+	 * Whether writing the offset replaces the value an array shape already holds at
+	 * one constant key. Writing it again later then has no previous value to drop,
+	 * so the container before its first write is not remembered for it - a container
+	 * written at many keys under conditions would otherwise carry one remembered
+	 * container per key into every merge.
+	 */
+	private function replacesShapeOffset(Type $container, Type $offsetType): bool
+	{
+		return $container->isConstantArray()->yes()
+			&& count($offsetType->toArrayKey()->getConstantScalarValues()) === 1
+			&& $container->hasOffsetValueType($offsetType)->yes();
 	}
 
 	/** The part of a container that takes offsets, without the `false` a rule reports. */
